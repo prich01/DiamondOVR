@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+@theme {
+  --color-rebs-navy: #0B192C;
+  --color-rebs-navy-card: #152842;
+  --color-rebs-navy-dark: #07101D;
+  --color-rebs-scarlet: #C8102E;
+  --color-rebs-scarlet-hover: #9E0B22;
+  --color-rebs-scarlet-bright: #FF2E4C;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-rebs-navy);
+    color: #FFFFFF;
+  }
+}
