@@ -1282,9 +1282,11 @@ export default function App() {
             {/* Brand Logo */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#C8102E] to-[#8C091E] flex items-center justify-center shadow-lg shadow-[#C8102E]/30 border border-white/40">
-                  <Trophy className="w-5 h-5 text-white" />
-                </div>
+                <img
+                  src="./west.webp"
+                  alt="West High Baseball Logo"
+                  className="w-12 h-12 rounded-full object-cover border-2 border-white/80 shadow-lg shadow-[#C8102E]/30 shrink-0"
+                />
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-lg font-black tracking-tight text-white">
