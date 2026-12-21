@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React, { useState, useMemo } from 'react';
 import {
   Trophy,
@@ -15,7 +16,6 @@ import {
   Filter,
   ArrowUpDown,
   Award,
-  AlertCircle,
   Scale,
   Printer,
   RotateCcw,
@@ -29,7 +29,7 @@ import {
  * ============================================================================
  * 1. EXACT COACH BENCHMARK RUBRIC & METRIC DEFINITIONS (18 METRICS)
  * ============================================================================
- * Tiers mapped to 0-100 OVR Scale:
+ * Tiers mapped to 0-100 REBS Diamond Index (RDI) Scale:
  * - Below Average: 50 - 64
  * - Average:       65 - 74
  * - Above Average: 75 - 84
@@ -48,7 +48,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: false,
     step: 5,
     placeholder: '235',
-    // Cutoffs in BW ratio: [belowFloor, avgStart, aboveAvgStart, eliteStart, eliteCeiling]
     cutoffs: [0.75, 1.0, 1.25, 1.5, 1.85],
     tierLabels: ['< 1.00x BW', '1.00–1.24x BW', '1.25–1.49x BW', '1.50x+ BW'],
   },
@@ -140,7 +139,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: false,
     step: 2.5,
     placeholder: '30',
-    // Cutoffs in added weight ratio: +5% = 0.05, +15% = 0.15, +25% = 0.25
     cutoffs: [-0.05, 0.05, 0.15, 0.25, 0.4],
     tierLabels: ['< +5% BW', '+5–14% BW', '+15–24% BW', '+25% BW+'],
   },
@@ -180,7 +178,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: false,
     step: 1,
     placeholder: '95',
-    // 7'0" = 84", 7'8" = 92", 8'4" = 100"
     cutoffs: [74, 84, 92, 100, 112],
     tierLabels: ['< 7\'0"', '7\'0"–7\'7"', '7\'8"–8\'3"', '8\'4"+'],
   },
@@ -195,7 +192,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: true,
     step: 0.01,
     placeholder: '4.02',
-    // Lower is better: [slowFloor, avgThreshold (4.30), aboveAvgThreshold (4.10), eliteThreshold (3.90), eliteCap]
     cutoffs: [4.55, 4.3, 4.1, 3.9, 3.65],
     tierLabels: ['4.30+ sec', '4.10–4.29s', '3.90–4.09s', '< 3.90 sec'],
   },
@@ -220,7 +216,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: true,
     step: 0.01,
     placeholder: '6.88',
-    // Below Avg 7.30+, Avg 7.01-7.29, Above Avg 6.71-7.00, Elite <= 6.70
     cutoffs: [7.65, 7.3, 7.01, 6.7, 6.35],
     tierLabels: ['7.30+ sec', '7.01–7.29s', '6.71–7.00s', '≤ 6.70 sec'],
   },
@@ -233,7 +228,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: true,
     step: 0.01,
     placeholder: '6.62',
-    // Below Avg 6.90+, Avg 6.71-6.89, Above Avg 6.51-6.70, Elite <= 6.50
     cutoffs: [7.2, 6.9, 6.71, 6.5, 6.15],
     tierLabels: ['6.90+ sec', '6.71–6.89s', '6.51–6.70s', '≤ 6.50 sec'],
   },
@@ -273,7 +267,6 @@ const METRIC_DEFINITIONS = [
     lowerIsBetter: false,
     step: 0.5,
     placeholder: '83',
-    // Default Infield cutoffs; dynamically overridden by position group
     cutoffs: [67, 75, 80, 88, 95],
     tierLabels: ['< 75 MPH', '75–79 MPH', '80–87 MPH', '88+ MPH'],
   },
@@ -313,18 +306,18 @@ const CATEGORIES = [
     label: 'Jumping & RSI',
     shortLabel: 'JMP',
     icon: Zap,
-    color: 'text-purple-400',
-    bg: 'bg-purple-500/10',
-    border: 'border-purple-500/30',
+    color: 'text-sky-300',
+    bg: 'bg-sky-500/10',
+    border: 'border-sky-400/30',
   },
   {
     id: 'speed',
     label: 'Speed & Agility',
     shortLabel: 'SPD',
     icon: Timer,
-    color: 'text-cyan-400',
-    bg: 'bg-cyan-500/10',
-    border: 'border-cyan-500/30',
+    color: 'text-[#FF2E4C]',
+    bg: 'bg-[#C8102E]/15',
+    border: 'border-[#C8102E]/40',
   },
   {
     id: 'baseball',
@@ -339,7 +332,7 @@ const CATEGORIES = [
 
 /**
  * ============================================================================
- * 2. HELPER FORMATTING & EXACT 0-100 OVR GRADING ENGINE
+ * 2. HELPER FORMATTING & EXACT 0-100 RDI GRADING ENGINE
  * ============================================================================
  */
 
@@ -355,66 +348,61 @@ function getPositionGroup(pos) {
   if (['C'].includes(pos)) return 'Catcher';
   if (['LF', 'CF', 'RF', 'OF'].includes(pos)) return 'Outfield';
   if (['RHP', 'LHP', 'P', 'PO'].includes(pos)) return 'Pitcher';
-  return 'Infield'; // SS, 2B, 3B, 1B, IF
+  return 'Infield';
 }
 
-function getTierStyling(ovr) {
-  if (ovr === null || ovr === undefined || isNaN(ovr)) {
+function getTierStyling(rdi) {
+  if (rdi === null || rdi === undefined || isNaN(rdi)) {
     return {
       tier: 'Unrated',
-      badgeBg: 'bg-slate-800 text-slate-400 border-slate-700',
-      ovrGradient:
-        'from-slate-700 to-slate-800 text-slate-300 border-slate-600',
-      barColor: 'bg-slate-600',
-      textColor: 'text-slate-400',
+      badgeBg: 'bg-[#0B192C] text-white/60 border-white/15',
+      rdiGradient:
+        'from-[#152842] to-[#0B192C] text-white/70 border-white/20',
+      barColor: 'bg-white/30',
+      textColor: 'text-white/60',
     };
   }
-  if (ovr >= 85) {
+  if (rdi >= 85) {
+    // Signature West High Rebels Scarlet & White Elite Tier
     return {
       tier: 'Elite',
-      badgeBg: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40',
-      ovrGradient:
-        'from-cyan-400 via-sky-500 to-indigo-600 text-white border-cyan-300 shadow-lg shadow-cyan-500/25',
-      barColor: 'bg-gradient-to-r from-cyan-400 to-sky-400',
-      textColor: 'text-cyan-300',
+      badgeBg: 'bg-[#C8102E]/25 text-white border-[#FF2E4C]/60',
+      rdiGradient:
+        'from-[#C8102E] via-[#A80D26] to-[#6E0718] text-white border-white shadow-lg shadow-[#C8102E]/35',
+      barColor: 'bg-gradient-to-r from-[#C8102E] to-[#FF2E4C]',
+      textColor: 'text-[#FF2E4C]',
     };
   }
-  if (ovr >= 75) {
+  if (rdi >= 75) {
+    // Varsity Navy & Crisp White Above Average Tier
     return {
       tier: 'Above Average',
-      badgeBg: 'bg-purple-500/15 text-purple-300 border-purple-400/40',
-      ovrGradient:
-        'from-purple-500 via-indigo-600 to-violet-700 text-white border-purple-300/70 shadow-lg shadow-purple-500/20',
-      barColor: 'bg-gradient-to-r from-purple-400 to-indigo-400',
-      textColor: 'text-purple-300',
+      badgeBg: 'bg-sky-500/15 text-sky-200 border-sky-400/40',
+      rdiGradient:
+        'from-[#1E3A63] via-[#152842] to-[#0B192C] text-white border-sky-300/70 shadow-lg shadow-sky-900/40',
+      barColor: 'bg-gradient-to-r from-sky-400 to-white',
+      textColor: 'text-sky-300',
     };
   }
-  if (ovr >= 65) {
+  if (rdi >= 65) {
     return {
       tier: 'Average',
       badgeBg: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
-      ovrGradient:
-        'from-emerald-500 to-teal-700 text-white border-emerald-300/60 shadow-md shadow-emerald-500/15',
-      barColor: 'bg-gradient-to-r from-emerald-400 to-teal-400',
+      rdiGradient:
+        'from-emerald-600 to-teal-800 text-white border-emerald-300/60 shadow-md shadow-emerald-950/30',
+      barColor: 'bg-gradient-to-r from-emerald-400 to-teal-300',
       textColor: 'text-emerald-300',
     };
   }
   return {
     tier: 'Below Average',
     badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-    ovrGradient: 'from-amber-600 to-orange-800 text-white border-amber-400/50',
-    barColor: 'bg-gradient-to-r from-amber-500 to-orange-500',
+    rdiGradient: 'from-amber-600 to-orange-800 text-white border-amber-400/50',
+    barColor: 'bg-gradient-to-r from-amber-500 to-orange-400',
     textColor: 'text-amber-300',
   };
 }
 
-/**
- * Evaluates a single metric and computes:
- * - OVR score (50 to 99)
- * - Tier label ("Below Average", "Average", "Above Average", "Elite")
- * - BW ratio (if strength lift)
- * - Exact Next-Tier Target & Real-World Delta ("Add +14 lbs to reach Above Average")
- */
 function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
   if (
     rawVal === '' ||
@@ -438,14 +426,13 @@ function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
 
   const [cFloor, cAvg, cAbove, cElite, cCeiling] = rubric.cutoffs;
 
-  let ovr = 50;
+  let rdi = 50;
   let tier = 'Below Average';
   let nextTierName = 'Average';
   let nextThresholdEffective = cAvg;
   let progressToNext = 0;
 
   if (!metricDef.lowerIsBetter) {
-    // Higher is better (Lifts, Jumps, RSI, Velos)
     if (effectiveVal < cAvg) {
       tier = 'Below Average';
       nextTierName = 'Average';
@@ -454,32 +441,31 @@ function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
         0,
         Math.min(1, (effectiveVal - cFloor) / (cAvg - cFloor))
       );
-      ovr = 50 + ratio * 14.9;
+      rdi = 50 + ratio * 14.9;
       progressToNext = ratio * 100;
     } else if (effectiveVal < cAbove) {
       tier = 'Average';
       nextTierName = 'Above Average';
       nextThresholdEffective = cAbove;
       const ratio = (effectiveVal - cAvg) / (cAbove - cAvg);
-      ovr = 65 + ratio * 9.9;
+      rdi = 65 + ratio * 9.9;
       progressToNext = ratio * 100;
     } else if (effectiveVal < cElite) {
       tier = 'Above Average';
       nextTierName = 'Elite';
       nextThresholdEffective = cElite;
       const ratio = (effectiveVal - cAbove) / (cElite - cAbove);
-      ovr = 75 + ratio * 9.9;
+      rdi = 75 + ratio * 9.9;
       progressToNext = ratio * 100;
     } else {
       tier = 'Elite';
-      nextTierName = 'Max 99 OVR';
+      nextTierName = 'Max 99 RDI';
       nextThresholdEffective = cCeiling;
       const ratio = Math.min(1, (effectiveVal - cElite) / (cCeiling - cElite));
-      ovr = 85 + ratio * 14;
+      rdi = 85 + ratio * 14;
       progressToNext = 100;
     }
   } else {
-    // Lower is better (30-Yd, 5-10-5, 60-Yd Standstill, 60-Yd Moving)
     if (effectiveVal >= cAvg) {
       tier = 'Below Average';
       nextTierName = 'Average';
@@ -488,38 +474,37 @@ function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
         0,
         Math.min(1, (cFloor - effectiveVal) / (cFloor - cAvg))
       );
-      ovr = 50 + ratio * 14.9;
+      rdi = 50 + ratio * 14.9;
       progressToNext = ratio * 100;
     } else if (effectiveVal >= cAbove) {
       tier = 'Average';
       nextTierName = 'Above Average';
       nextThresholdEffective = cAbove - 0.01;
       const ratio = (cAvg - effectiveVal) / (cAvg - cAbove);
-      ovr = 65 + ratio * 9.9;
+      rdi = 65 + ratio * 9.9;
       progressToNext = ratio * 100;
     } else if (effectiveVal > cElite) {
       tier = 'Above Average';
       nextTierName = 'Elite';
       nextThresholdEffective = cElite;
       const ratio = (cAbove - effectiveVal) / (cAbove - cElite);
-      ovr = 75 + ratio * 9.9;
+      rdi = 75 + ratio * 9.9;
       progressToNext = ratio * 100;
     } else {
       tier = 'Elite';
-      nextTierName = 'Max 99 OVR';
+      nextTierName = 'Max 99 RDI';
       nextThresholdEffective = cCeiling;
       const ratio = Math.min(1, (cElite - effectiveVal) / (cElite - cCeiling));
-      ovr = 85 + ratio * 14;
+      rdi = 85 + ratio * 14;
       progressToNext = 100;
     }
   }
 
-  const roundedOvr = Math.min(99, Math.max(50, Math.round(ovr)));
+  const roundedRdi = Math.min(99, Math.max(50, Math.round(rdi)));
 
-  // Build human-readable next tier goal
   let targetMessage = '';
   if (tier === 'Elite') {
-    targetMessage = 'Elite standard achieved';
+    targetMessage = 'Rebel Elite standard achieved';
   } else if (metricDef.isBwRatio) {
     const targetLbs = Math.ceil(nextThresholdEffective * bw);
     const diffLbs = Math.max(1, targetLbs - numVal);
@@ -551,7 +536,7 @@ function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
     isPullUpPct: metricDef.isPullUpPct,
     isBroadJump: metricDef.isBroadJump,
     effectiveVal,
-    ovr: roundedOvr,
+    rdi: roundedRdi,
     tier,
     tierLabels: rubric.tierLabels,
     progressToNext: Math.round(progressToNext),
@@ -559,9 +544,6 @@ function evaluateSingleMetric(metricDef, rawVal, bodyWeight, positionGroup) {
   };
 }
 
-/**
- * Evaluates a full testing session across all 4 categories and computes Overall OVR
- */
 function evaluatePlayerSession(session, position) {
   const posGroup = getPositionGroup(position);
   const metricResults = {};
@@ -577,11 +559,11 @@ function evaluatePlayerSession(session, position) {
     const res = evaluateSingleMetric(def, rawVal, session.bodyWeight, posGroup);
     if (res) {
       metricResults[def.id] = res;
-      categoryBuckets[def.category].push(res.ovr);
+      categoryBuckets[def.category].push(res.rdi);
     }
   });
 
-  const categoryOvrs = {};
+  const categoryRdis = {};
   const activeCategoryScores = [];
 
   Object.keys(categoryBuckets).forEach((catKey) => {
@@ -590,14 +572,14 @@ function evaluatePlayerSession(session, position) {
       const avg = Math.round(
         scores.reduce((sum, s) => sum + s, 0) / scores.length
       );
-      categoryOvrs[catKey] = avg;
+      categoryRdis[catKey] = avg;
       activeCategoryScores.push(avg);
     } else {
-      categoryOvrs[catKey] = null;
+      categoryRdis[catKey] = null;
     }
   });
 
-  const overallOvr =
+  const overallRdi =
     activeCategoryScores.length > 0
       ? Math.round(
           activeCategoryScores.reduce((sum, s) => sum + s, 0) /
@@ -606,8 +588,8 @@ function evaluatePlayerSession(session, position) {
       : null;
 
   return {
-    overallOvr,
-    categoryOvrs,
+    overallRdi,
+    categoryRdis,
     metricResults,
     posGroup,
     metricsCount: Object.keys(metricResults).length,
@@ -616,7 +598,7 @@ function evaluatePlayerSession(session, position) {
 
 /**
  * ============================================================================
- * 3. PRE-POPULATED REALISTIC VARSITY ROSTER DATA (8 PLAYERS, MULTI-SESSION)
+ * 3. PRE-POPULATED VARSITY ROSTER DATA (8 PLAYERS, MULTI-SESSION)
  * ============================================================================
  */
 
@@ -1020,7 +1002,7 @@ const INITIAL_ROSTER = [
 
 /**
  * ============================================================================
- * 4. MAIN APPLICATION COMPONENT
+ * 4. MAIN APPLICATION COMPONENT (REBS DIAMOND INDEX)
  * ============================================================================
  */
 
@@ -1028,16 +1010,16 @@ export default function App() {
   const [roster, setRoster] = useState(INITIAL_ROSTER);
   const [activeTab, setActiveTab] = useState('leaderboard'); // 'leaderboard' | 'reportCard' | 'entry'
   const [selectedPlayerId, setSelectedPlayerId] = useState('p1');
-  const [selectedSessionIndex, setSelectedSessionIndex] = useState(null); // null = latest session
+  const [selectedSessionIndex, setSelectedSessionIndex] = useState(null);
 
   // Leaderboard Filters & Sorting
   const [posFilter, setPosFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'VERIFIED' | 'UNVERIFIED'
-  const [sortBy, setSortBy] = useState('overallOvr'); // 'overallOvr' | 'strength' | 'jumping' | 'speed' | 'baseball' | 'bodyWeight'
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('overallRdi');
   const [toastMessage, setToastMessage] = useState(null);
 
   // Test Entry / Simulator Form State
-  const [entryMode, setEntryMode] = useState('existing'); // 'existing' | 'new'
+  const [entryMode, setEntryMode] = useState('existing');
   const [targetPlayerId, setTargetPlayerId] = useState('p1');
   const [newPlayerInfo, setNewPlayerInfo] = useState({
     name: '',
@@ -1049,7 +1031,7 @@ export default function App() {
   const [sessionLabel, setSessionLabel] = useState('Spring Mid-Season');
   const [sessionDate, setSessionDate] = useState('2026-03-15');
   const [entryBodyWeight, setEntryBodyWeight] = useState('180');
-  const [entryRole, setEntryRole] = useState('coach'); // 'coach' | 'player'
+  const [entryRole, setEntryRole] = useState('coach');
   const [entryMetrics, setEntryMetrics] = useState({
     frontSquat: '235',
     hangPowerClean: '175',
@@ -1083,12 +1065,12 @@ export default function App() {
       const latestSession = player.sessions[latestIdx];
       const latestEval = evaluatePlayerSession(latestSession, player.position);
 
-      let deltaOvr = null;
+      let deltaRdi = null;
       if (player.sessions.length >= 2) {
         const prevSession = player.sessions[latestIdx - 1];
         const prevEval = evaluatePlayerSession(prevSession, player.position);
-        if (latestEval.overallOvr !== null && prevEval.overallOvr !== null) {
-          deltaOvr = latestEval.overallOvr - prevEval.overallOvr;
+        if (latestEval.overallRdi !== null && prevEval.overallRdi !== null) {
+          deltaRdi = latestEval.overallRdi - prevEval.overallRdi;
         }
       }
 
@@ -1096,7 +1078,7 @@ export default function App() {
         ...player,
         latestSession,
         latestEval,
-        deltaOvr,
+        deltaRdi,
       };
     });
   }, [roster]);
@@ -1120,14 +1102,14 @@ export default function App() {
             (a.latestSession.bodyWeight || 0)
           );
         }
-        if (sortBy === 'overallOvr') {
+        if (sortBy === 'overallRdi') {
           return (
-            (b.latestEval.overallOvr || 0) - (a.latestEval.overallOvr || 0)
+            (b.latestEval.overallRdi || 0) - (a.latestEval.overallRdi || 0)
           );
         }
         return (
-          (b.latestEval.categoryOvrs[sortBy] || 0) -
-          (a.latestEval.categoryOvrs[sortBy] || 0)
+          (b.latestEval.categoryRdis[sortBy] || 0) -
+          (a.latestEval.categoryRdis[sortBy] || 0)
         );
       });
   }, [evaluatedRoster, posFilter, statusFilter, sortBy]);
@@ -1185,7 +1167,7 @@ export default function App() {
       })
     );
     triggerToast(
-      'Player test session verified and locked onto official leaderboard.'
+      'Player test session verified and locked onto official Rebels leaderboard.'
     );
   };
 
@@ -1257,7 +1239,7 @@ export default function App() {
       setActiveTab('reportCard');
       triggerToast(
         entryRole === 'coach'
-          ? 'Official session saved and OVR updated!'
+          ? 'Official session saved and RDI updated!'
           : 'Player self-entry submitted (flagged for Coach approval).'
       );
     } else {
@@ -1279,41 +1261,41 @@ export default function App() {
       setSelectedPlayerId(newId);
       setSelectedSessionIndex(0);
       setActiveTab('reportCard');
-      triggerToast(`${createdPlayer.name} added to roster!`);
+      triggerToast(`${createdPlayer.name} added to West High Rebels roster!`);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 font-sans selection:bg-cyan-500/30">
+    <div className="min-h-screen bg-[#0B192C] text-white font-sans selection:bg-[#C8102E]/40">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-slate-900 border border-cyan-500/50 text-cyan-200 px-4 py-3 rounded-xl shadow-2xl shadow-cyan-950/60 text-sm font-medium animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-[#152842] border border-[#C8102E] text-white px-4 py-3 rounded-xl shadow-2xl shadow-black/60 text-sm font-medium">
+          <CheckCircle2 className="w-4 h-4 text-[#FF2E4C] shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#0B0F19]/90 backdrop-blur-md border-b border-slate-800/80">
+      <header className="sticky top-0 z-30 bg-[#07101D]/95 backdrop-blur-md border-b-2 border-[#C8102E]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3.5 gap-3">
             {/* Brand Logo */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/20 border border-cyan-300/30">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#C8102E] to-[#8C091E] flex items-center justify-center shadow-lg shadow-[#C8102E]/30 border border-white/40">
                   <Trophy className="w-5 h-5 text-white" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg font-extrabold tracking-tight text-white">
-                      DIAMOND<span className="text-cyan-400">OVR</span>
+                    <span className="text-lg font-black tracking-tight text-white">
+                      REBS <span className="text-[#FF2E4C]">DIAMOND INDEX</span>
                     </span>
-                    <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">
-                      Varsity Rubric
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded bg-white text-[#0B192C]">
+                      RDI
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400">
-                    High School Baseball Athletic &amp; Performance Grading
+                  <p className="text-xs text-white/75 font-medium">
+                    West High School Rebels Baseball • Athletic & Performance
                     System
                   </p>
                 </div>
@@ -1321,22 +1303,22 @@ export default function App() {
             </div>
 
             {/* Primary 3-Tab Navigation */}
-            <nav className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+            <nav className="flex items-center bg-[#0B192C] p-1 rounded-xl border border-white/15 overflow-x-auto">
               <button
                 onClick={() => setActiveTab('leaderboard')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                   activeTab === 'leaderboard'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-[#C8102E] text-white shadow-md shadow-[#C8102E]/30'
+                    : 'text-white/75 hover:text-white hover:bg-[#152842]'
                 }`}
               >
                 <Trophy className="w-4 h-4" />
-                <span>Team Leaderboard</span>
+                <span>Rebels Leaderboard</span>
                 {pendingApprovalsCount > 0 && (
                   <span
-                    className={`ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
+                    className={`ml-1 px-1.5 py-0.2 text-[10px] font-extrabold rounded-full ${
                       activeTab === 'leaderboard'
-                        ? 'bg-slate-950 text-cyan-300'
+                        ? 'bg-white text-[#C8102E]'
                         : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                     }`}
                   >
@@ -1347,26 +1329,26 @@ export default function App() {
 
               <button
                 onClick={() => setActiveTab('reportCard')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                   activeTab === 'reportCard'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-[#C8102E] text-white shadow-md shadow-[#C8102E]/30'
+                    : 'text-white/75 hover:text-white hover:bg-[#152842]'
                 }`}
               >
                 <Award className="w-4 h-4" />
-                <span>Player OVR Card</span>
+                <span>Player RDI Card</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('entry')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
                   activeTab === 'entry'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-[#C8102E] text-white shadow-md shadow-[#C8102E]/30'
+                    : 'text-white/75 hover:text-white hover:bg-[#152842]'
                 }`}
               >
                 <Calculator className="w-4 h-4" />
-                <span>Test Entry / OVR Sim</span>
+                <span>Test Entry / RDI Sim</span>
               </button>
             </nav>
           </div>
@@ -1376,69 +1358,69 @@ export default function App() {
       {/* Main Content Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* =================================================================== */}
-        {/* TAB 1: RANKED TEAM LEADERBOARD (COACH PRIORITY #1)                  */}
+        {/* TAB 1: RANKED TEAM LEADERBOARD                                      */}
         {/* =================================================================== */}
         {activeTab === 'leaderboard' && (
           <div className="space-y-6">
             {/* Top Program Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
-                  <span>Active Roster</span>
-                  <UserCheck className="w-4 h-4 text-cyan-400" />
+              <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 shadow-lg">
+                <div className="flex items-center justify-between text-white/70 text-xs font-semibold mb-1">
+                  <span>Active Rebels Roster</span>
+                  <UserCheck className="w-4 h-4 text-[#FF2E4C]" />
                 </div>
-                <div className="text-2xl font-extrabold text-white tabular-nums">
+                <div className="text-2xl font-black text-white tabular-nums">
                   {evaluatedRoster.length}{' '}
-                  <span className="text-xs font-normal text-slate-400">
+                  <span className="text-xs font-normal text-white/65">
                     players tested
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  4-Tier Universal Scale (50–99 OVR)
+                <div className="text-[11px] text-white/60 mt-1">
+                  4-Tier Universal Scale (50–99 RDI)
                 </div>
               </div>
 
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
-                  <span>Team Average OVR</span>
+              <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 shadow-lg">
+                <div className="flex items-center justify-between text-white/70 text-xs font-semibold mb-1">
+                  <span>Team Average RDI</span>
                   <BarChart3 className="w-4 h-4 text-emerald-400" />
                 </div>
-                <div className="text-2xl font-extrabold text-emerald-400 tabular-nums">
+                <div className="text-2xl font-black text-white tabular-nums">
                   {Math.round(
                     evaluatedRoster.reduce(
-                      (acc, p) => acc + (p.latestEval.overallOvr || 0),
+                      (acc, p) => acc + (p.latestEval.overallRdi || 0),
                       0
                     ) / evaluatedRoster.length
                   )}{' '}
-                  <span className="text-xs font-normal text-slate-400">
-                    OVR
+                  <span className="text-xs font-bold text-[#FF2E4C]">
+                    RDI
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">
+                <div className="text-[11px] text-white/60 mt-1">
                   65–74 Avg • 75–84 Above Avg • 85+ Elite
                 </div>
               </div>
 
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
-                  <span>Team #1 OVR Leader</span>
-                  <Trophy className="w-4 h-4 text-amber-400" />
+              <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 shadow-lg">
+                <div className="flex items-center justify-between text-white/70 text-xs font-semibold mb-1">
+                  <span>West High #1 RDI Leader</span>
+                  <Trophy className="w-4 h-4 text-[#FF2E4C]" />
                 </div>
                 {(() => {
                   const top = [...evaluatedRoster].sort(
                     (a, b) =>
-                      (b.latestEval.overallOvr || 0) -
-                      (a.latestEval.overallOvr || 0)
+                      (b.latestEval.overallRdi || 0) -
+                      (a.latestEval.overallRdi || 0)
                   )[0];
                   return (
                     <>
-                      <div className="text-lg font-extrabold text-white truncate">
+                      <div className="text-lg font-black text-white truncate">
                         {top.name}{' '}
-                        <span className="text-cyan-400 tabular-nums">
-                          ({top.latestEval.overallOvr})
+                        <span className="text-[#FF2E4C] tabular-nums">
+                          ({top.latestEval.overallRdi})
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-1">
+                      <div className="text-[11px] text-white/65 mt-1">
                         {top.position} • Class of {top.gradYear} •{' '}
                         {top.latestSession.bodyWeight} lbs
                       </div>
@@ -1447,39 +1429,39 @@ export default function App() {
                 })()}
               </div>
 
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+              <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 shadow-lg">
+                <div className="flex items-center justify-between text-white/70 text-xs font-semibold mb-1">
                   <span>Pending Player Logs</span>
                   <Clock className="w-4 h-4 text-amber-400" />
                 </div>
-                <div className="text-2xl font-extrabold text-amber-400 tabular-nums">
+                <div className="text-2xl font-black text-amber-300 tabular-nums">
                   {pendingApprovalsCount}{' '}
-                  <span className="text-xs font-normal text-slate-400">
+                  <span className="text-xs font-normal text-white/65">
                     awaiting review
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">
+                <div className="text-[11px] text-white/60 mt-1">
                   Verify player self-entries with 1 tap
                 </div>
               </div>
             </div>
 
             {/* Filter & Sort Controls Bar */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               {/* Position Group Filter */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 mr-1">
-                  <Filter className="w-3.5 h-3.5" /> Position:
+                <span className="text-xs font-bold uppercase tracking-wider text-white/70 flex items-center gap-1.5 mr-1">
+                  <Filter className="w-3.5 h-3.5 text-[#FF2E4C]" /> Position:
                 </span>
                 {['ALL', 'Infield', 'Outfield', 'Catcher', 'Pitcher'].map(
                   (group) => (
                     <button
                       key={group}
                       onClick={() => setPosFilter(group)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                         posFilter === group
-                          ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50'
-                          : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                          ? 'bg-[#C8102E] text-white border border-white/40 shadow-sm'
+                          : 'bg-[#0B192C] text-white/70 border border-white/10 hover:text-white'
                       }`}
                     >
                       {group === 'ALL' ? 'All Positions' : group}
@@ -1493,7 +1475,7 @@ export default function App() {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="bg-slate-900 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500"
+                  className="bg-[#0B192C] border border-white/20 text-white text-xs font-semibold rounded-lg px-3 py-2 focus:outline-none focus:border-[#C8102E]"
                 >
                   <option value="ALL">All Entries (Official + Self)</option>
                   <option value="VERIFIED">Coach Verified Only</option>
@@ -1503,17 +1485,17 @@ export default function App() {
                 </select>
 
                 <div className="flex items-center gap-1.5">
-                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                  <ArrowUpDown className="w-3.5 h-3.5 text-white/70" />
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="bg-slate-900 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500"
+                    className="bg-[#0B192C] border border-white/20 text-white text-xs font-semibold rounded-lg px-3 py-2 focus:outline-none focus:border-[#C8102E]"
                   >
-                    <option value="overallOvr">Sort: Overall OVR</option>
-                    <option value="strength">Sort: Strength OVR</option>
-                    <option value="jumping">Sort: Jumping &amp; RSI OVR</option>
-                    <option value="speed">Sort: Speed &amp; Agility OVR</option>
-                    <option value="baseball">Sort: Baseball Tools OVR</option>
+                    <option value="overallRdi">Sort: Overall RDI</option>
+                    <option value="strength">Sort: Strength RDI</option>
+                    <option value="jumping">Sort: Jumping & RSI RDI</option>
+                    <option value="speed">Sort: Speed & Agility RDI</option>
+                    <option value="baseball">Sort: Baseball Tools RDI</option>
                     <option value="bodyWeight">Sort: Body Weight (lbs)</option>
                   </select>
                 </div>
@@ -1524,7 +1506,7 @@ export default function App() {
                     handleClearSimulator();
                     setActiveTab('entry');
                   }}
-                  className="flex items-center gap-1.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs px-3.5 py-2 rounded-lg transition-colors"
+                  className="flex items-center gap-1.5 bg-[#C8102E] hover:bg-[#9E0B22] text-white font-extrabold text-xs px-3.5 py-2 rounded-lg border border-white/25 transition-colors shadow-md"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Log Test</span>
@@ -1533,14 +1515,14 @@ export default function App() {
             </div>
 
             {/* Ranked Leaderboard Table */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="bg-[#152842] border border-white/15 rounded-2xl overflow-hidden shadow-xl">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 bg-slate-900/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-white/15 bg-[#07101D]/80 text-[11px] font-extrabold uppercase tracking-wider text-white/75">
                       <th className="py-3.5 pl-4 pr-2 w-12">Rank</th>
-                      <th className="py-3.5 px-3">Player</th>
-                      <th className="py-3.5 px-3 text-center">OVR</th>
+                      <th className="py-3.5 px-3">Rebel Athlete</th>
+                      <th className="py-3.5 px-3 text-center">RDI</th>
                       <th className="py-3.5 px-3 text-center">Tier</th>
                       <th className="py-3.5 px-2.5 text-center hidden sm:table-cell">
                         STR
@@ -1561,28 +1543,28 @@ export default function App() {
                       <th className="py-3.5 pl-2 pr-4 text-right">Card</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70 text-sm">
+                  <tbody className="divide-y divide-white/10 text-sm">
                     {leaderboardRows.map((player, index) => {
-                      const { latestEval, latestSession, deltaOvr } = player;
-                      const style = getTierStyling(latestEval.overallOvr);
+                      const { latestEval, latestSession, deltaRdi } = player;
+                      const style = getTierStyling(latestEval.overallRdi);
 
                       return (
                         <tr
                           key={player.id}
                           onClick={() => handleOpenPlayerCard(player.id)}
-                          className="group hover:bg-slate-800/50 transition-colors cursor-pointer"
+                          className="group hover:bg-[#0B192C]/70 transition-colors cursor-pointer"
                         >
                           {/* Rank */}
                           <td className="py-3.5 pl-4 pr-2 font-extrabold tabular-nums">
                             <span
                               className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs ${
                                 index === 0
-                                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                                  ? 'bg-[#C8102E] text-white border border-white'
                                   : index === 1
-                                  ? 'bg-slate-300/15 text-slate-200 border border-slate-400/30'
+                                  ? 'bg-white/20 text-white border border-white/40'
                                   : index === 2
-                                  ? 'bg-orange-400/15 text-orange-300 border border-orange-400/30'
-                                  : 'text-slate-400'
+                                  ? 'bg-[#0B192C] text-white/90 border border-white/25'
+                                  : 'text-white/60'
                               }`}
                             >
                               {index + 1}
@@ -1592,15 +1574,15 @@ export default function App() {
                           {/* Player Name & Meta */}
                           <td className="py-3.5 px-3">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-cyan-300 shrink-0">
+                              <div className="w-9 h-9 rounded-lg bg-[#0B192C] border border-white/25 flex items-center justify-center font-extrabold text-xs text-white shrink-0">
                                 #{player.number}
                               </div>
                               <div>
-                                <div className="font-bold text-white group-hover:text-cyan-300 transition-colors">
+                                <div className="font-extrabold text-white group-hover:text-[#FF2E4C] transition-colors">
                                   {player.name}
                                 </div>
-                                <div className="text-xs text-slate-400 flex items-center gap-1.5">
-                                  <span className="font-semibold text-slate-300">
+                                <div className="text-xs text-white/65 flex items-center gap-1.5">
+                                  <span className="font-bold text-white/90">
                                     {player.position}
                                   </span>
                                   <span>•</span>
@@ -1613,23 +1595,23 @@ export default function App() {
                             </div>
                           </td>
 
-                          {/* Overall OVR Badge + Delta */}
+                          {/* Overall RDI Badge + Delta */}
                           <td className="py-3.5 px-3 text-center">
                             <div className="inline-flex items-center gap-1.5">
                               <span
-                                className={`inline-flex items-center justify-center w-11 h-9 rounded-xl font-black text-base tabular-nums bg-gradient-to-br border ${style.ovrGradient}`}
+                                className={`inline-flex items-center justify-center w-11 h-9 rounded-xl font-black text-base tabular-nums bg-gradient-to-br border ${style.rdiGradient}`}
                               >
-                                {latestEval.overallOvr ?? '--'}
+                                {latestEval.overallRdi ?? '--'}
                               </span>
-                              {deltaOvr !== null && deltaOvr !== 0 && (
+                              {deltaRdi !== null && deltaRdi !== 0 && (
                                 <span
-                                  className={`text-[11px] font-bold tabular-nums ${
-                                    deltaOvr > 0
+                                  className={`text-[11px] font-extrabold tabular-nums ${
+                                    deltaRdi > 0
                                       ? 'text-emerald-400'
-                                      : 'text-rose-400'
+                                      : 'text-[#FF2E4C]'
                                   }`}
                                 >
-                                  {deltaOvr > 0 ? `+${deltaOvr}` : deltaOvr}
+                                  {deltaRdi > 0 ? `+${deltaRdi}` : deltaRdi}
                                 </span>
                               )}
                             </div>
@@ -1638,16 +1620,16 @@ export default function App() {
                           {/* Tier Badge */}
                           <td className="py-3.5 px-3 text-center">
                             <span
-                              className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${style.badgeBg}`}
+                              className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${style.badgeBg}`}
                             >
                               {style.tier}
                             </span>
                           </td>
 
-                          {/* Category Sub-OVRs */}
+                          {/* Category Sub-RDIs */}
                           {['strength', 'jumping', 'speed', 'baseball'].map(
                             (cat) => {
-                              const val = latestEval.categoryOvrs[cat];
+                              const val = latestEval.categoryRdis[cat];
                               const catStyle = getTierStyling(val);
                               return (
                                 <td
@@ -1655,7 +1637,7 @@ export default function App() {
                                   className="py-3.5 px-2.5 text-center hidden sm:table-cell tabular-nums"
                                 >
                                   <span
-                                    className={`font-bold text-xs ${catStyle.textColor}`}
+                                    className={`font-extrabold text-xs ${catStyle.textColor}`}
                                   >
                                     {val ?? '—'}
                                   </span>
@@ -1665,14 +1647,14 @@ export default function App() {
                           )}
 
                           {/* Body Weight */}
-                          <td className="py-3.5 px-3 text-right hidden md:table-cell tabular-nums text-xs text-slate-300 font-medium">
+                          <td className="py-3.5 px-3 text-right hidden md:table-cell tabular-nums text-xs text-white/80 font-semibold">
                             {latestSession.bodyWeight} lbs
                           </td>
 
                           {/* Verification Status */}
                           <td className="py-3.5 px-3 text-right">
                             {latestSession.verified ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-1 rounded-lg">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 rounded-lg">
                                 <ShieldCheck className="w-3.5 h-3.5" />
                                 <span className="hidden lg:inline">
                                   Official
@@ -1687,7 +1669,7 @@ export default function App() {
                                     latestSession.id
                                   )
                                 }
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1 rounded-lg transition-colors"
+                                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-300 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1 rounded-lg transition-colors"
                                 title="Click to approve player self-submitted numbers"
                               >
                                 <Clock className="w-3.5 h-3.5" />
@@ -1698,7 +1680,7 @@ export default function App() {
 
                           {/* Open Card Chevron */}
                           <td className="py-3.5 pl-2 pr-4 text-right">
-                            <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-400 inline transition-colors" />
+                            <ChevronRight className="w-4 h-4 text-white/50 group-hover:text-white inline transition-colors" />
                           </td>
                         </tr>
                       );
@@ -1711,15 +1693,15 @@ export default function App() {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 2: PLAYER OVR REPORT CARD & "NEXT TIER ROADMAP" (PRIORITY #2)   */}
+        {/* TAB 2: PLAYER RDI REPORT CARD & "NEXT TIER ROADMAP"                 */}
         {/* =================================================================== */}
         {activeTab === 'reportCard' && (
           <div className="space-y-6">
             {/* Player & Session Selector Bar */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="bg-[#152842] border border-white/15 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Select Player:
+                <label className="text-xs font-extrabold uppercase tracking-wider text-white/75">
+                  Select Rebel:
                 </label>
                 <select
                   value={activePlayer.id}
@@ -1727,7 +1709,7 @@ export default function App() {
                     setSelectedPlayerId(e.target.value);
                     setSelectedSessionIndex(null);
                   }}
-                  className="bg-slate-900 border border-slate-700 text-white text-sm font-bold rounded-xl px-3.5 py-2 focus:outline-none focus:border-cyan-500"
+                  className="bg-[#0B192C] border border-white/25 text-white text-sm font-bold rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#C8102E]"
                 >
                   {roster.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1743,10 +1725,10 @@ export default function App() {
                     <button
                       key={sess.id}
                       onClick={() => setSelectedSessionIndex(idx)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                         activeSessionIdx === idx
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                          ? 'bg-[#C8102E] text-white border-white/40'
+                          : 'bg-[#0B192C] text-white/70 border-white/15 hover:text-white'
                       }`}
                     >
                       {sess.label} ({sess.date})
@@ -1758,14 +1740,14 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleLoadPlayerIntoSimulator(activePlayer)}
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
+                  className="flex items-center gap-1.5 bg-[#C8102E] hover:bg-[#9E0B22] text-white border border-white/25 text-xs font-extrabold px-3.5 py-2 rounded-xl transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>New Test for {activePlayer.name.split(' ')[0]}</span>
                 </button>
                 <button
                   onClick={() => window.print()}
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
+                  className="flex items-center gap-1.5 bg-[#0B192C] hover:bg-[#07101D] text-white border border-white/25 text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Card</span>
@@ -1773,29 +1755,29 @@ export default function App() {
               </div>
             </div>
 
-            {/* MADDEN / MLB THE SHOW HERO PLAYER CARD */}
+            {/* WEST HIGH REBELS HERO PLAYER CARD */}
             {(() => {
-              const heroStyle = getTierStyling(activeEvaluation.overallOvr);
+              const heroStyle = getTierStyling(activeEvaluation.overallRdi);
               return (
-                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-[#111827] to-slate-950 border border-slate-700/80 shadow-2xl">
-                  {/* Decorative Background Glow */}
-                  <div className="absolute -top-24 -right-24 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-                  <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#152842] via-[#0B192C] to-[#07101D] border-2 border-white/20 shadow-2xl">
+                  {/* Decorative Varsity Scarlet & Navy Glow */}
+                  <div className="absolute -top-24 -right-24 w-80 h-80 bg-[#C8102E]/20 rounded-full blur-3xl pointer-events-none" />
+                  <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
 
                   <div className="relative p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                    {/* Left: Big OVR Shield + Player Bio */}
+                    {/* Left: Big RDI Shield + Player Bio */}
                     <div className="flex items-center gap-5 sm:gap-6">
-                      {/* Big OVR Shield */}
+                      {/* Big RDI Shield */}
                       <div
-                        className={`w-24 h-28 sm:w-28 sm:h-32 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center shrink-0 ${heroStyle.ovrGradient}`}
+                        className={`w-24 h-28 sm:w-28 sm:h-32 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center shrink-0 ${heroStyle.rdiGradient}`}
                       >
-                        <span className="text-[11px] font-black uppercase tracking-widest opacity-90">
-                          OVR
+                        <span className="text-[11px] font-black uppercase tracking-widest opacity-95">
+                          RDI
                         </span>
                         <span className="text-4xl sm:text-5xl font-black tracking-tighter tabular-nums leading-none my-0.5">
-                          {activeEvaluation.overallOvr ?? '--'}
+                          {activeEvaluation.overallRdi ?? '--'}
                         </span>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-black/25">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-black/30 text-white">
                           {activePlayer.position}
                         </span>
                       </div>
@@ -1803,13 +1785,16 @@ export default function App() {
                       {/* Player Bio & Tags */}
                       <div>
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-white text-[#0B192C]">
+                            West High Rebels
+                          </span>
                           <span
                             className={`px-3 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider border ${heroStyle.badgeBg}`}
                           >
                             {heroStyle.tier} Tier
                           </span>
                           {activeSession.verified ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
                               <ShieldCheck className="w-3.5 h-3.5" /> Coach
                               Verified
                             </span>
@@ -1831,23 +1816,23 @@ export default function App() {
                         </div>
 
                         <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-                          <span className="text-slate-400 font-bold mr-2">
+                          <span className="text-[#FF2E4C] font-extrabold mr-2">
                             #{activePlayer.number}
                           </span>
                           {activePlayer.name}
                         </h1>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs sm:text-sm text-slate-300 font-medium">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs sm:text-sm text-white/80 font-medium">
                           <span>Class of {activePlayer.gradYear}</span>
-                          <span className="text-slate-600">•</span>
+                          <span className="text-white/30">•</span>
                           <span>B/T: {activePlayer.batsThrows}</span>
-                          <span className="text-slate-600">•</span>
-                          <span className="inline-flex items-center gap-1 text-cyan-300 font-bold">
-                            <Scale className="w-3.5 h-3.5" />{' '}
+                          <span className="text-white/30">•</span>
+                          <span className="inline-flex items-center gap-1 text-white font-bold">
+                            <Scale className="w-3.5 h-3.5 text-[#FF2E4C]" />{' '}
                             {activeSession.bodyWeight} lbs
                           </span>
-                          <span className="text-slate-600">•</span>
-                          <span className="text-slate-400">
+                          <span className="text-white/30">•</span>
+                          <span className="text-white/65">
                             {activeEvaluation.metricsCount} of 18 metrics
                             recorded
                           </span>
@@ -1855,19 +1840,19 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Right: 4 Category OVR Pills */}
+                    {/* Right: 4 Category RDI Pills */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:min-w-[420px]">
                       {CATEGORIES.map((cat) => {
                         const Icon = cat.icon;
-                        const catScore = activeEvaluation.categoryOvrs[cat.id];
+                        const catScore = activeEvaluation.categoryRdis[cat.id];
                         const catStyle = getTierStyling(catScore);
                         return (
                           <div
                             key={cat.id}
-                            className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 flex flex-col justify-between"
+                            className="bg-[#07101D]/85 border border-white/15 rounded-2xl p-3.5 flex flex-col justify-between"
                           >
                             <div className="flex items-center justify-between mb-2">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              <span className="text-[11px] font-extrabold uppercase tracking-wider text-white/70">
                                 {cat.shortLabel}
                               </span>
                               <Icon className={`w-4 h-4 ${cat.color}`} />
@@ -1878,7 +1863,7 @@ export default function App() {
                               >
                                 {catScore ?? 'N/A'}
                               </span>
-                              <span className="text-[10px] font-semibold text-slate-400">
+                              <span className="text-[10px] font-bold text-white/60">
                                 {catScore
                                   ? catStyle.tier.split(' ')[0]
                                   : 'Untested'}
@@ -1890,12 +1875,12 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Historical Progression Strip (if multiple sessions exist) */}
+                  {/* Historical Progression Strip */}
                   {activePlayer.sessions.length > 1 && (
-                    <div className="border-t border-slate-800/80 bg-slate-950/50 px-6 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                        <TrendingUp className="w-4 h-4 text-emerald-400" />
-                        <span>OVR Progression Timeline:</span>
+                    <div className="border-t border-white/15 bg-[#07101D]/70 px-6 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/75">
+                        <TrendingUp className="w-4 h-4 text-[#FF2E4C]" />
+                        <span>RDI Progression Timeline:</span>
                       </div>
                       <div className="flex items-center gap-3 overflow-x-auto">
                         {activePlayer.sessions.map((sess, idx) => {
@@ -1903,26 +1888,26 @@ export default function App() {
                             sess,
                             activePlayer.position
                           );
-                          const st = getTierStyling(ev.overallOvr);
+                          const st = getTierStyling(ev.overallRdi);
                           return (
                             <React.Fragment key={sess.id}>
                               <button
                                 onClick={() => setSelectedSessionIndex(idx)}
-                                className={`flex items-center gap-2 px-3 py-1 rounded-lg border text-xs transition-all ${
+                                className={`flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-bold transition-all ${
                                   idx === activeSessionIdx
-                                    ? 'bg-slate-800 border-cyan-500/60 text-white'
-                                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                                    ? 'bg-[#152842] border-[#C8102E] text-white'
+                                    : 'bg-[#0B192C] border-white/15 text-white/65 hover:text-white'
                                 }`}
                               >
                                 <span>{sess.label}:</span>
                                 <span
                                   className={`font-black tabular-nums ${st.textColor}`}
                                 >
-                                  {ev.overallOvr} OVR
+                                  {ev.overallRdi} RDI
                                 </span>
                               </button>
                               {idx < activePlayer.sessions.length - 1 && (
-                                <ChevronRight className="w-4 h-4 text-slate-600 shrink-0" />
+                                <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />
                               )}
                             </React.Fragment>
                           );
@@ -1941,16 +1926,16 @@ export default function App() {
                 const catMetrics = METRIC_DEFINITIONS.filter(
                   (m) => m.category === cat.id
                 );
-                const catScore = activeEvaluation.categoryOvrs[cat.id];
+                const catScore = activeEvaluation.categoryRdis[cat.id];
                 const catStyle = getTierStyling(catScore);
 
                 return (
                   <div
                     key={cat.id}
-                    className="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden flex flex-col"
+                    className="bg-[#152842] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-lg"
                   >
                     {/* Category Card Header */}
-                    <div className="px-5 py-4 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between">
+                    <div className="px-5 py-4 border-b border-white/15 bg-[#07101D]/65 flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
                         <div
                           className={`p-2 rounded-xl border ${cat.bg} ${cat.border}`}
@@ -1958,10 +1943,10 @@ export default function App() {
                           <Icon className={`w-4 h-4 ${cat.color}`} />
                         </div>
                         <div>
-                          <h3 className="font-bold text-white text-sm sm:text-base">
+                          <h3 className="font-extrabold text-white text-sm sm:text-base">
                             {cat.label}
                           </h3>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-[11px] text-white/65">
                             {cat.id === 'strength'
                               ? `Graded relative to ${activeSession.bodyWeight} lb body weight`
                               : cat.id === 'baseball'
@@ -1976,15 +1961,15 @@ export default function App() {
                           className={`text-xl font-black tabular-nums ${catStyle.textColor}`}
                         >
                           {catScore ?? '—'}{' '}
-                          <span className="text-[11px] font-bold uppercase text-slate-400">
-                            OVR
+                          <span className="text-[11px] font-bold uppercase text-white/60">
+                            RDI
                           </span>
                         </div>
                       </div>
                     </div>
 
                     {/* Metrics List */}
-                    <div className="p-5 space-y-4 divide-y divide-slate-800/60">
+                    <div className="p-5 space-y-4 divide-y divide-white/10">
                       {catMetrics.map((mDef, i) => {
                         const res = activeEvaluation.metricResults[mDef.id];
                         if (!res) {
@@ -1993,7 +1978,7 @@ export default function App() {
                               key={mDef.id}
                               className={`${
                                 i > 0 ? 'pt-3.5' : ''
-                              } flex items-center justify-between text-xs text-slate-500`}
+                              } flex items-center justify-between text-xs text-white/45`}
                             >
                               <span>{mDef.label}</span>
                               <span className="italic">
@@ -2003,7 +1988,7 @@ export default function App() {
                           );
                         }
 
-                        const mStyle = getTierStyling(res.ovr);
+                        const mStyle = getTierStyling(res.rdi);
                         const formattedRaw = res.isBroadJump
                           ? `${res.rawVal}" (${formatInchesToFeet(res.rawVal)})`
                           : `${res.rawVal} ${res.unit}`;
@@ -2022,7 +2007,7 @@ export default function App() {
                                   {res.label}
                                 </span>
                                 {ratioBadge && (
-                                  <span className="ml-2 px-2 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold text-[11px] tabular-nums border border-slate-700">
+                                  <span className="ml-2 px-2 py-0.5 rounded bg-[#0B192C] text-white font-bold text-[11px] tabular-nums border border-white/20">
                                     {ratioBadge}
                                   </span>
                                 )}
@@ -2035,13 +2020,13 @@ export default function App() {
                                 <span
                                   className={`px-2 py-0.5 rounded-md text-[11px] font-black tabular-nums border ${mStyle.badgeBg}`}
                                 >
-                                  {res.ovr} • {res.tier}
+                                  {res.rdi} • {res.tier}
                                 </span>
                               </div>
                             </div>
 
                             {/* Visual Progress Bar Toward Next Tier */}
-                            <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800 my-1.5">
+                            <div className="w-full h-2 bg-[#0B192C] rounded-full overflow-hidden border border-white/15 my-1.5">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${mStyle.barColor}`}
                                 style={{
@@ -2052,16 +2037,16 @@ export default function App() {
 
                             {/* Next-Tier Target Callout */}
                             <div className="flex items-center justify-between text-[11px] mt-1">
-                              <span className="text-slate-400">
+                              <span className="text-white/60">
                                 Elite Std:{' '}
-                                <strong className="text-slate-300">
+                                <strong className="text-white/90">
                                   {res.tierLabels[3]}
                                 </strong>
                               </span>
                               <span
-                                className={`font-semibold ${
+                                className={`font-bold ${
                                   res.tier === 'Elite'
-                                    ? 'text-cyan-300'
+                                    ? 'text-[#FF2E4C]'
                                     : 'text-amber-300'
                                 }`}
                               >
@@ -2081,7 +2066,7 @@ export default function App() {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 3: TEST ENTRY & LIVE OVR SIMULATOR (COACH & PLAYER ENTRY)       */}
+        {/* TAB 3: TEST ENTRY & LIVE RDI SIMULATOR                              */}
         {/* =================================================================== */}
         {activeTab === 'entry' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -2091,21 +2076,21 @@ export default function App() {
               className="lg:col-span-8 space-y-6"
             >
               {/* Session & Athlete Metadata Card */}
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+              <div className="bg-[#152842] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-5 shadow-lg">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
                   <div>
-                    <h2 className="text-lg font-extrabold text-white">
-                      Testing Day Entry &amp; Live OVR Calculator
+                    <h2 className="text-lg font-black text-white">
+                      Testing Day Entry & Live RDI Calculator
                     </h2>
-                    <p className="text-xs text-slate-400">
-                      Plug in raw numbers to calculate real-time 0–100 OVR
-                      grades and save to the team roster.
+                    <p className="text-xs text-white/70">
+                      Plug in raw numbers to calculate real-time 0–100 REBS
+                      Diamond Index grades and save to the West High roster.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleClearSimulator}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition-colors"
+                    className="flex items-center gap-1.5 text-xs font-bold text-white/80 hover:text-white bg-[#0B192C] hover:bg-[#07101D] px-3 py-1.5 rounded-lg border border-white/20 transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Clear Numbers</span>
@@ -2117,22 +2102,22 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setEntryMode('existing')}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all ${
                       entryMode === 'existing'
-                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                        ? 'bg-[#C8102E] text-white border-white/40'
+                        : 'bg-[#0B192C] text-white/70 border-white/15'
                     }`}
                   >
                     <UserCheck className="w-4 h-4" />
-                    <span>Existing Roster Player</span>
+                    <span>Existing Rebel Player</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setEntryMode('new')}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all ${
                       entryMode === 'new'
-                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                        ? 'bg-[#C8102E] text-white border-white/40'
+                        : 'bg-[#0B192C] text-white/70 border-white/15'
                     }`}
                   >
                     <UserPlus className="w-4 h-4" />
@@ -2144,7 +2129,7 @@ export default function App() {
                 {entryMode === 'existing' ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                      <label className="block text-xs font-bold text-white/85 mb-1.5">
                         Select Athlete
                       </label>
                       <select
@@ -2160,7 +2145,7 @@ export default function App() {
                             setEntryBodyWeight(String(last.bodyWeight));
                           }
                         }}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-[#C8102E]"
                       >
                         {roster.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -2172,7 +2157,7 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-cyan-300 mb-1.5">
+                      <label className="block text-xs font-extrabold text-[#FF2E4C] mb-1.5">
                         Current Body Weight (lbs) *
                       </label>
                       <input
@@ -2182,7 +2167,7 @@ export default function App() {
                         max="350"
                         value={entryBodyWeight}
                         onChange={(e) => setEntryBodyWeight(e.target.value)}
-                        className="w-full bg-slate-900 border border-cyan-500/40 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-cyan-400"
+                        className="w-full bg-[#0B192C] border border-[#C8102E]/60 rounded-xl px-3.5 py-2.5 text-sm font-extrabold text-white tabular-nums focus:outline-none focus:border-[#FF2E4C]"
                         placeholder="180"
                       />
                     </div>
@@ -2190,7 +2175,7 @@ export default function App() {
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-bold text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-white/85 mb-1">
                         Player Full Name *
                       </label>
                       <input
@@ -2203,11 +2188,11 @@ export default function App() {
                           })
                         }
                         placeholder="e.g., Bryce Harper"
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#C8102E]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1">
+                      <label className="block text-xs font-bold text-white/85 mb-1">
                         Position
                       </label>
                       <select
@@ -2218,7 +2203,7 @@ export default function App() {
                             position: e.target.value,
                           })
                         }
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-[#C8102E]"
                       >
                         {[
                           'SS',
@@ -2239,23 +2224,23 @@ export default function App() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-cyan-300 mb-1">
+                      <label className="block text-xs font-extrabold text-[#FF2E4C] mb-1">
                         Body Weight (lbs) *
                       </label>
                       <input
                         type="number"
                         value={entryBodyWeight}
                         onChange={(e) => setEntryBodyWeight(e.target.value)}
-                        className="w-full bg-slate-900 border border-cyan-500/40 rounded-xl px-3 py-2 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-cyan-400"
+                        className="w-full bg-[#0B192C] border border-[#C8102E]/60 rounded-xl px-3 py-2 text-sm font-extrabold text-white tabular-nums focus:outline-none focus:border-[#FF2E4C]"
                       />
                     </div>
                   </div>
                 )}
 
                 {/* Session Label, Date & Role Toggle */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-800/80">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-white/15">
                   <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-white/85 mb-1">
                       Testing Session Name
                     </label>
                     <input
@@ -2263,28 +2248,28 @@ export default function App() {
                       value={sessionLabel}
                       onChange={(e) => setSessionLabel(e.target.value)}
                       placeholder="Spring Combine"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#C8102E]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-white/85 mb-1">
                       Test Date
                     </label>
                     <input
                       type="date"
                       value={sessionDate}
                       onChange={(e) => setSessionDate(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#C8102E]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">
+                    <label className="block text-xs font-bold text-white/85 mb-1">
                       Submission Mode
                     </label>
                     <select
                       value={entryRole}
                       onChange={(e) => setEntryRole(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-[#0B192C] border border-white/20 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#C8102E]"
                     >
                       <option value="coach">Coach Official (Verified)</option>
                       <option value="player">
@@ -2305,9 +2290,9 @@ export default function App() {
                 return (
                   <div
                     key={cat.id}
-                    className="bg-[#111827] border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4"
+                    className="bg-[#152842] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 shadow-lg"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div className="flex items-center justify-between border-b border-white/15 pb-3">
                       <div className="flex items-center gap-2.5">
                         <div
                           className={`p-2 rounded-xl border ${cat.bg} ${cat.border}`}
@@ -2315,17 +2300,17 @@ export default function App() {
                           <Icon className={`w-4 h-4 ${cat.color}`} />
                         </div>
                         <div>
-                          <h3 className="font-bold text-white text-sm sm:text-base">
+                          <h3 className="font-extrabold text-white text-sm sm:text-base">
                             {cat.label}
                           </h3>
-                          <p className="text-[11px] text-slate-400">
-                            Leave blank if not tested; OVR averages active
+                          <p className="text-[11px] text-white/65">
+                            Leave blank if not tested; RDI averages active
                             metrics only.
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-extrabold text-cyan-400 tabular-nums">
-                        Cat OVR: {simulatorEval.categoryOvrs[cat.id] ?? '--'}
+                      <span className="text-xs font-black text-white bg-[#0B192C] px-2.5 py-1 rounded-lg border border-white/15 tabular-nums">
+                        Cat RDI: {simulatorEval.categoryRdis[cat.id] ?? '--'}
                       </span>
                     </div>
 
@@ -2333,23 +2318,23 @@ export default function App() {
                       {catMetrics.map((mDef) => {
                         const liveRes = simulatorEval.metricResults[mDef.id];
                         const liveStyle = liveRes
-                          ? getTierStyling(liveRes.ovr)
+                          ? getTierStyling(liveRes.rdi)
                           : null;
 
                         return (
                           <div
                             key={mDef.id}
-                            className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex flex-col justify-between"
+                            className="bg-[#0B192C]/80 border border-white/15 rounded-xl p-3 flex flex-col justify-between"
                           >
                             <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <label className="text-xs font-bold text-slate-200">
+                              <label className="text-xs font-bold text-white/90">
                                 {mDef.label}
                               </label>
                               {liveRes && (
                                 <span
                                   className={`px-2 py-0.5 rounded text-[10px] font-black tabular-nums border ${liveStyle.badgeBg}`}
                                 >
-                                  {liveRes.ovr} OVR • {liveRes.tier}
+                                  {liveRes.rdi} RDI • {liveRes.tier}
                                 </span>
                               )}
                             </div>
@@ -2366,14 +2351,14 @@ export default function App() {
                                   })
                                 }
                                 placeholder={mDef.placeholder}
-                                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-cyan-400"
+                                className="w-full bg-[#07101D] border border-white/20 rounded-lg px-3 py-2 text-sm font-extrabold text-white tabular-nums focus:outline-none focus:border-[#C8102E]"
                               />
-                              <span className="text-xs font-semibold text-slate-400 w-10 shrink-0">
+                              <span className="text-xs font-bold text-white/60 w-10 shrink-0">
                                 {mDef.unit}
                               </span>
                             </div>
 
-                            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1.5">
+                            <div className="flex items-center justify-between text-[10px] text-white/60 mt-1.5">
                               <span>
                                 Avg:{' '}
                                 {mDef.isPositional
@@ -2383,7 +2368,7 @@ export default function App() {
                                   : mDef.tierLabels[1]}
                               </span>
                               {liveRes?.isBwRatio && (
-                                <span className="text-cyan-300 font-bold tabular-nums">
+                                <span className="text-white font-extrabold tabular-nums">
                                   {liveRes.isPullUpPct
                                     ? `+${Math.round(
                                         liveRes.effectiveVal * 100
@@ -2392,7 +2377,7 @@ export default function App() {
                                 </span>
                               )}
                               {liveRes?.isBroadJump && (
-                                <span className="text-purple-300 font-bold">
+                                <span className="text-sky-300 font-bold">
                                   {formatInchesToFeet(liveRes.rawVal)}
                                 </span>
                               )}
@@ -2408,39 +2393,39 @@ export default function App() {
               <div className="flex items-center justify-end gap-3">
                 <button
                   type="submit"
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-sm px-6 py-3.5 rounded-xl shadow-lg shadow-cyan-500/25 transition-all"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-[#C8102E] to-[#9E0B22] hover:from-[#DF1435] hover:to-[#B50D27] text-white font-black text-sm px-6 py-3.5 rounded-xl border border-white/30 shadow-lg shadow-[#C8102E]/30 transition-all"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>Save Session &amp; Update Player OVR</span>
+                  <span>Save Session & Update Player RDI</span>
                 </button>
               </div>
             </form>
 
-            {/* Right 4 Columns: Sticky Live OVR Preview Card */}
+            {/* Right 4 Columns: Sticky Live RDI Preview Card */}
             <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
               {(() => {
-                const simStyle = getTierStyling(simulatorEval.overallOvr);
+                const simStyle = getTierStyling(simulatorEval.overallRdi);
                 return (
-                  <div className="bg-[#111827] border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-5">
+                  <div className="bg-[#152842] border-2 border-white/20 rounded-3xl p-6 shadow-2xl space-y-5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold uppercase tracking-widest text-cyan-400">
-                        Live OVR Preview
+                      <span className="text-xs font-black uppercase tracking-widest text-[#FF2E4C]">
+                        Live RDI Preview
                       </span>
-                      <span className="text-xs font-semibold text-slate-400">
+                      <span className="text-xs font-bold text-white/75">
                         {simulatorPosition} • {entryBodyWeight || 0} lbs
                       </span>
                     </div>
 
-                    {/* Big Live OVR Badge */}
+                    {/* Big Live RDI Badge */}
                     <div className="flex items-center gap-4">
                       <div
-                        className={`w-24 h-24 rounded-2xl bg-gradient-to-br border-2 flex flex-col items-center justify-center shrink-0 ${simStyle.ovrGradient}`}
+                        className={`w-24 h-24 rounded-2xl bg-gradient-to-br border-2 flex flex-col items-center justify-center shrink-0 ${simStyle.rdiGradient}`}
                       >
-                        <span className="text-[10px] font-black uppercase tracking-widest opacity-90">
-                          OVR
+                        <span className="text-[10px] font-black uppercase tracking-widest opacity-95">
+                          RDI
                         </span>
                         <span className="text-4xl font-black tabular-nums leading-none">
-                          {simulatorEval.overallOvr ?? '--'}
+                          {simulatorEval.overallRdi ?? '--'}
                         </span>
                       </div>
                       <div>
@@ -2449,7 +2434,7 @@ export default function App() {
                         >
                           {simStyle.tier}
                         </span>
-                        <p className="text-xs text-slate-300 leading-relaxed">
+                        <p className="text-xs text-white/80 leading-relaxed">
                           Calculated from{' '}
                           <strong className="text-white">
                             {simulatorEval.metricsCount}
@@ -2457,7 +2442,7 @@ export default function App() {
                           active metrics across{' '}
                           <strong className="text-white">
                             {
-                              Object.values(simulatorEval.categoryOvrs).filter(
+                              Object.values(simulatorEval.categoryRdis).filter(
                                 (v) => v !== null
                               ).length
                             }
@@ -2468,9 +2453,9 @@ export default function App() {
                     </div>
 
                     {/* Category Breakdown Bars */}
-                    <div className="space-y-3 pt-3 border-t border-slate-800">
+                    <div className="space-y-3 pt-3 border-t border-white/15">
                       {CATEGORIES.map((cat) => {
-                        const score = simulatorEval.categoryOvrs[cat.id];
+                        const score = simulatorEval.categoryRdis[cat.id];
                         const st = getTierStyling(score);
                         const pct = score
                           ? Math.min(
@@ -2482,16 +2467,16 @@ export default function App() {
                         return (
                           <div key={cat.id}>
                             <div className="flex items-center justify-between text-xs mb-1">
-                              <span className="font-bold text-slate-300">
+                              <span className="font-bold text-white/85">
                                 {cat.label}
                               </span>
                               <span
                                 className={`font-black tabular-nums ${st.textColor}`}
                               >
-                                {score ?? '—'} OVR
+                                {score ?? '—'} RDI
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                            <div className="w-full h-2 bg-[#0B192C] rounded-full overflow-hidden border border-white/15">
                               <div
                                 className={`h-full rounded-full transition-all duration-300 ${st.barColor}`}
                                 style={{ width: `${pct}%` }}
@@ -2503,25 +2488,25 @@ export default function App() {
                     </div>
 
                     {/* Quick Scale Legend */}
-                    <div className="bg-slate-950/80 border border-slate-800/90 rounded-xl p-3.5 text-[11px] space-y-1.5">
-                      <div className="font-bold text-slate-300 uppercase tracking-wider mb-1">
-                        Coach OVR Scale Key
+                    <div className="bg-[#07101D]/90 border border-white/15 rounded-xl p-3.5 text-[11px] space-y-1.5">
+                      <div className="font-extrabold text-white uppercase tracking-wider mb-1">
+                        REBS Diamond Index Scale
                       </div>
-                      <div className="flex justify-between text-cyan-300 font-semibold">
-                        <span>Elite Standard</span>
-                        <span>85 – 99 OVR</span>
+                      <div className="flex justify-between text-[#FF2E4C] font-bold">
+                        <span>Rebel Elite Standard</span>
+                        <span>85 – 99 RDI</span>
                       </div>
-                      <div className="flex justify-between text-purple-300 font-semibold">
+                      <div className="flex justify-between text-sky-300 font-semibold">
                         <span>Above Average (College-Level)</span>
-                        <span>75 – 84 OVR</span>
+                        <span>75 – 84 RDI</span>
                       </div>
                       <div className="flex justify-between text-emerald-300 font-semibold">
                         <span>Average (HS Varsity)</span>
-                        <span>65 – 74 OVR</span>
+                        <span>65 – 74 RDI</span>
                       </div>
                       <div className="flex justify-between text-amber-300 font-semibold">
                         <span>Below Average (Developmental)</span>
-                        <span>50 – 64 OVR</span>
+                        <span>50 – 64 RDI</span>
                       </div>
                     </div>
                   </div>
